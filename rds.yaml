@@ -1,0 +1,132 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >
+  RDS stack - PostgreSQL database for photo gallery metadata.
+  Depends on network stack exports (VPC, private subnets, ECS security group).
+
+Parameters:
+  EnvironmentName:
+    Type: String
+    Default: ecs-fargate-demo
+    Description: Must match the EnvironmentName used in the network stack
+
+  DBName:
+    Type: String
+    Default: photogallery
+    Description: Initial database name created on the instance
+
+  MasterUsername:
+    Type: String
+    Default: dbadmin
+    Description: Master username for the DB instance
+
+  DBInstanceClass:
+    Type: String
+    Default: db.t3.micro
+
+  AllocatedStorage:
+    Type: Number
+    Default: 20
+    Description: Allocated storage in GiB
+
+  EngineVersion:
+    Type: String
+    Default: '16.4'
+
+  MultiAZ:
+    Type: String
+    Default: 'false'
+    AllowedValues:
+      - 'true'
+      - 'false'
+
+Resources:
+  # ---------------------------------------------------------------------------
+  # DB subnet group - private subnets from the network stack
+  # ---------------------------------------------------------------------------
+  DBSubnetGroup:
+    Type: AWS::RDS::DBSubnetGroup
+    Properties:
+      DBSubnetGroupName: !Sub ${EnvironmentName}-db-subnet-group
+      DBSubnetGroupDescription: !Sub Private subnets for ${EnvironmentName} RDS instance
+      SubnetIds:
+        - !ImportValue
+          Fn::Sub: ${EnvironmentName}-PrivateSubnet1Id
+        - !ImportValue
+          Fn::Sub: ${EnvironmentName}-PrivateSubnet2Id
+      Tags:
+        - Key: Name
+          Value: !Sub ${EnvironmentName}-db-subnet-group
+
+  # ---------------------------------------------------------------------------
+  # Security group - allow 5432 from ECS tasks only
+  # ---------------------------------------------------------------------------
+  RDSSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Security group for the RDS PostgreSQL instance
+      VpcId: !ImportValue
+        Fn::Sub: ${EnvironmentName}-VpcId
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 5432
+          ToPort: 5432
+          SourceSecurityGroupId: !ImportValue
+            Fn::Sub: ${EnvironmentName}-ECSSecurityGroupId
+      Tags:
+        - Key: Name
+          Value: !Sub ${EnvironmentName}-rds-sg
+
+  # ---------------------------------------------------------------------------
+  # RDS PostgreSQL instance
+  # Credentials managed by Secrets Manager (ManageMasterUserPassword) -
+  # no plaintext password ever stored in the template or parameters.
+  # ---------------------------------------------------------------------------
+  DBInstance:
+    Type: AWS::RDS::DBInstance
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      DBInstanceIdentifier: !Sub ${EnvironmentName}-db
+      Engine: postgres
+      EngineVersion: !Ref EngineVersion
+      DBInstanceClass: !Ref DBInstanceClass
+      AllocatedStorage: !Ref AllocatedStorage
+      StorageType: gp3
+      StorageEncrypted: true
+      DBName: !Ref DBName
+      MasterUsername: !Ref MasterUsername
+      ManageMasterUserPassword: true
+      MultiAZ: !Ref MultiAZ
+      DBSubnetGroupName: !Ref DBSubnetGroup
+      VPCSecurityGroups:
+        - !Ref RDSSecurityGroup
+      PubliclyAccessible: false
+      BackupRetentionPeriod: 1
+      Tags:
+        - Key: Name
+          Value: !Sub ${EnvironmentName}-db
+
+Outputs:
+  DBEndpointAddress:
+    Description: RDS instance endpoint address
+    Value: !GetAtt DBInstance.Endpoint.Address
+    Export:
+      Name: !Sub ${EnvironmentName}-DBEndpointAddress
+
+  DBEndpointPort:
+    Description: RDS instance endpoint port
+    Value: !GetAtt DBInstance.Endpoint.Port
+    Export:
+      Name: !Sub ${EnvironmentName}-DBEndpointPort
+
+  DBSecretArn:
+    Description: Secrets Manager ARN holding the master user credentials
+    Value: !GetAtt DBInstance.MasterUserSecret.SecretArn
+    Export:
+      Name: !Sub ${EnvironmentName}-DBSecretArn
+
+  DBName:
+    Description: Database name
+    Value: !Ref DBName
+    Export:
+      Name: !Sub ${EnvironmentName}-DBName
