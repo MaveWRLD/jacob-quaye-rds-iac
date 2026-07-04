@@ -30,7 +30,7 @@ Parameters:
 
   EngineVersion:
     Type: String
-    Default: '16.4'
+    Default: '16.14'
 
   MultiAZ:
     Type: String
