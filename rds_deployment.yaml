@@ -1,9 +1,9 @@
 template-file-path: ./rds.yaml
 
-# parameters:
-#   EnvironmentName: ecs-fargate-demo
-#   DBName: photogallery
-#   MasterUsername: dbadmin
+parameters:
+  EnvironmentName: ecs-fargate-demo
+  DBName: photogallery
+  MasterUsername: dbadmin
 
 tags:
   ManagedBy: GitSync
