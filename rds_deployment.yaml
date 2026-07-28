@@ -1,9 +1,11 @@
-template-file-path: ./rds.yaml
-
+template-file-path: rds.yaml
 parameters:
+  EngineVersion: '16.14'
   EnvironmentName: ecs-fargate-demo
-  DBName: photogallery
+  DBInstanceClass: db.t3.micro
   MasterUsername: dbadmin
-
+  DBName: photogallery
+  MultiAZ: 'false'
+  AllocatedStorage: '20'
 tags:
   ManagedBy: GitSync
